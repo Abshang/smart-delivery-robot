@@ -1,0 +1,1972 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Delivery Robot — Visualizer</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;700;800&display=swap"
+        rel="stylesheet">
+    <style>
+        /*  Reset & Root  */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg: #0d1117;
+            --surface: #161b22;
+            --surface2: #1e2530;
+            --surface3: #252d38;
+            --border: #30363d;
+            --border2: #3d4654;
+
+            --accent: #58a6ff;
+            --accent2: #1f6feb;
+            --green: #3fb950;
+            --orange: #f0883e;
+            --red: #f85149;
+            --purple: #bc8cff;
+            --yellow: #e3b341;
+            --teal: #39d353;
+
+            --text: #e6edf3;
+            --text2: #8b949e;
+            --text3: #6e7681;
+
+            /* cell colors */
+            --cell-empty: #1e2530;
+            --cell-start: #0d4a1f;
+            --cell-goal: #4a2a00;
+            --cell-obstacle: #0d1117;
+            --cell-teleport: #1a1a4a;
+            --cell-path: #1a3a1a;
+
+            --cell-start-b: #3fb950;
+            --cell-goal-b: #f0883e;
+            --cell-obstacle-b: #6e7681;
+            --cell-teleport-b: #bc8cff;
+            --cell-path-b: #58a6ff;
+
+            --font-mono: 'JetBrains Mono', monospace;
+            --font-ui: 'Syne', sans-serif;
+            --radius: 8px;
+            --radius-lg: 14px;
+            --shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-ui);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /*  Scanline texture  */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0, 0, 0, 0.03) 2px, rgba(0, 0, 0, 0.03) 4px);
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        /*  Header  */
+        header {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px 28px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo {
+            width: 38px;
+            height: 38px;
+            background: linear-gradient(135deg, var(--accent2), var(--purple));
+            border-radius: 10px;
+            display: grid;
+            place-items: center;
+            font-size: 18px;
+            flex-shrink: 0;
+        }
+
+        .header-text h1 {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+
+        .header-text p {
+            font-size: 11px;
+            color: var(--text2);
+            font-family: var(--font-mono);
+            margin-top: 1px;
+        }
+
+        .header-right {
+            margin-left: auto;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .badge {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            padding: 3px 8px;
+            border-radius: 20px;
+            background: var(--surface3);
+            border: 1px solid var(--border2);
+            color: var(--text2);
+        }
+
+        .badge.green {
+            border-color: var(--green);
+            color: var(--green);
+            background: rgba(63, 185, 80, 0.08);
+        }
+
+        /*  Layout  */
+        .app {
+            display: grid;
+            grid-template-columns: 300px 1fr 280px;
+            grid-template-rows: 1fr auto;
+            height: calc(100vh - 57px);
+            gap: 0;
+        }
+
+        /*  Panels  */
+        .panel {
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-right {
+            border-right: none;
+            border-left: 1px solid var(--border);
+        }
+
+        .panel-section {
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .panel-title {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: var(--text3);
+            margin-bottom: 12px;
+        }
+
+        /*  Controls  */
+        .control-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .control-label {
+            font-size: 12px;
+            color: var(--text2);
+            min-width: 50px;
+        }
+
+        input[type=range] {
+            flex: 1;
+            accent-color: var(--accent);
+            height: 3px;
+            cursor: pointer;
+        }
+
+        .control-val {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--accent);
+            min-width: 28px;
+            text-align: right;
+        }
+
+        input[type=number] {
+            width: 60px;
+            background: var(--surface3);
+            border: 1px solid var(--border2);
+            border-radius: 6px;
+            color: var(--text);
+            font-family: var(--font-mono);
+            font-size: 12px;
+            padding: 4px 8px;
+            text-align: center;
+        }
+
+        input[type=number]:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        /*  Tool Palette  */
+        .tool-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .tool-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            background: var(--surface3);
+            cursor: pointer;
+            transition: all 0.15s;
+            color: var(--text2);
+            font-family: var(--font-ui);
+            font-size: 12px;
+            font-weight: 600;
+            user-select: none;
+        }
+
+        .tool-btn:hover {
+            border-color: var(--border2);
+            color: var(--text);
+        }
+
+        .tool-btn.active {
+            color: var(--text);
+        }
+
+        .tool-btn .dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
+            flex-shrink: 0;
+            border: 2px solid transparent;
+        }
+
+        .tool-btn[data-tool="start"] .dot {
+            background: var(--cell-start);
+            border-color: var(--cell-start-b);
+        }
+
+        .tool-btn[data-tool="goal"] .dot {
+            background: var(--cell-goal);
+            border-color: var(--cell-goal-b);
+        }
+
+        .tool-btn[data-tool="obstacle"] .dot {
+            background: var(--cell-obstacle);
+            border-color: var(--cell-obstacle-b);
+        }
+
+        .tool-btn[data-tool="teleport"] .dot {
+            background: var(--cell-teleport);
+            border-color: var(--cell-teleport-b);
+        }
+
+        .tool-btn[data-tool="empty"] .dot {
+            background: var(--cell-empty);
+            border-color: var(--border2);
+        }
+
+        .tool-btn[data-tool="erase"] .dot {
+            background: transparent;
+            border-color: var(--text3);
+            border-style: dashed;
+        }
+
+        .tool-btn[data-tool="start"].active {
+            border-color: var(--cell-start-b);
+            background: rgba(63, 185, 80, 0.1);
+        }
+
+        .tool-btn[data-tool="goal"].active {
+            border-color: var(--cell-goal-b);
+            background: rgba(240, 136, 62, 0.1);
+        }
+
+        .tool-btn[data-tool="obstacle"].active {
+            border-color: var(--cell-obstacle-b);
+            background: rgba(110, 118, 129, 0.15);
+        }
+
+        .tool-btn[data-tool="teleport"].active {
+            border-color: var(--cell-teleport-b);
+            background: rgba(188, 140, 255, 0.1);
+        }
+
+        .tool-btn[data-tool="empty"].active {
+            border-color: var(--border2);
+            background: var(--surface3);
+        }
+
+        .tool-btn[data-tool="erase"].active {
+            border-color: var(--red);
+            background: rgba(248, 81, 73, 0.1);
+            color: var(--red);
+        }
+
+        /*  Teleport list  */
+        .teleport-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .tp-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            border-radius: 6px;
+            background: var(--surface3);
+            border: 1px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text2);
+        }
+
+        .tp-item .tp-src {
+            color: var(--cell-teleport-b);
+        }
+
+        .tp-item .tp-dst {
+            color: var(--purple);
+        }
+
+        .tp-item .tp-del {
+            margin-left: auto;
+            cursor: pointer;
+            color: var(--text3);
+            background: none;
+            border: none;
+            font-size: 14px;
+            line-height: 1;
+            padding: 0 2px;
+        }
+
+        .tp-item .tp-del:hover {
+            color: var(--red);
+        }
+
+        .tp-hint {
+            font-size: 11px;
+            color: var(--text3);
+            text-align: center;
+            padding: 6px;
+            border: 1px dashed var(--border2);
+            border-radius: 6px;
+            font-family: var(--font-mono);
+        }
+
+        /*  Action Buttons  */
+        .btn {
+            padding: 8px 14px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            background: var(--surface3);
+            color: var(--text);
+            font-family: var(--font-ui);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:hover {
+            border-color: var(--border2);
+            background: var(--surface2);
+        }
+
+        .btn.primary {
+            background: var(--accent2);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .btn.primary:hover {
+            background: var(--accent);
+        }
+
+        .btn.success {
+            background: rgba(63, 185, 80, 0.15);
+            border-color: var(--green);
+            color: var(--green);
+        }
+
+        .btn.danger {
+            background: rgba(248, 81, 73, 0.1);
+            border-color: var(--red);
+            color: var(--red);
+        }
+
+        .btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        /*  Playback  */
+        .playback-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .play-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            border: 1px solid var(--border2);
+            background: var(--surface3);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 16px;
+            display: grid;
+            place-items: center;
+            transition: all 0.15s;
+        }
+
+        .play-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .play-btn.active {
+            background: var(--accent2);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .speed-label {
+            font-size: 11px;
+            color: var(--text3);
+            margin-left: auto;
+        }
+
+        /*  Algo Tabs  */
+        .tab-row {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 12px;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 6px 4px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--surface3);
+            color: var(--text2);
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.15s;
+            font-family: var(--font-ui);
+        }
+
+        .tab:hover {
+            color: var(--text);
+        }
+
+        .tab.active {
+            background: rgba(88, 166, 255, 0.12);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /*  Result Stats  */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .stat-card {
+            background: var(--surface3);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 10px 12px;
+        }
+
+        .stat-label {
+            font-size: 10px;
+            color: var(--text3);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 4px;
+        }
+
+        .stat-val {
+            font-family: var(--font-mono);
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        .stat-val.green {
+            color: var(--green);
+        }
+
+        .stat-val.orange {
+            color: var(--orange);
+        }
+
+        .stat-val.accent {
+            color: var(--accent);
+        }
+
+        .stat-val.red {
+            color: var(--red);
+        }
+
+        /*  Log  */
+        .log-box {
+            flex: 1;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text2);
+            line-height: 1.7;
+            padding: 12px 16px;
+            overflow-y: auto;
+            min-height: 0;
+        }
+
+        .log-box p {
+            margin: 0;
+        }
+
+        .log-box .log-ok {
+            color: var(--green);
+        }
+
+        .log-box .log-err {
+            color: var(--red);
+        }
+
+        .log-box .log-info {
+            color: var(--accent);
+        }
+
+        .log-box .log-warn {
+            color: var(--yellow);
+        }
+
+        .log-box .log-step {
+            color: var(--text2);
+        }
+
+        .log-box .log-tp {
+            color: var(--purple);
+        }
+
+        /*  Main Canvas Area  */
+        .canvas-area {
+            display: flex;
+            flex-direction: column;
+            background: var(--bg);
+            overflow: hidden;
+        }
+
+        .canvas-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 20px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .canvas-toolbar .btn {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .coord-display {
+            margin-left: auto;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text3);
+            padding: 4px 10px;
+            background: var(--surface3);
+            border-radius: 6px;
+            border: 1px solid var(--border);
+        }
+
+        .canvas-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            overflow: auto;
+            position: relative;
+        }
+
+        /*  Grid  */
+        #grid-wrap {
+            position: relative;
+            user-select: none;
+        }
+
+        #grid-canvas {
+            display: block;
+            border-radius: 8px;
+            cursor: crosshair;
+            image-rendering: pixelated;
+        }
+
+        /*  Step Info  */
+        .step-info {
+            flex-shrink: 0;
+            padding: 10px 20px;
+            background: var(--surface);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text2);
+        }
+
+        .step-counter {
+            color: var(--accent);
+            font-weight: 700;
+        }
+
+        .energy-bar-wrap {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .energy-bar-bg {
+            flex: 1;
+            height: 6px;
+            background: var(--surface3);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .energy-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--green), var(--accent));
+            border-radius: 3px;
+            transition: width 0.3s;
+        }
+
+        /*  Comparison table  */
+        .cmp-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        .cmp-table th {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text3);
+            padding: 6px 8px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .cmp-table td {
+            padding: 7px 8px;
+            border-bottom: 1px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 11px;
+        }
+
+        .cmp-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .cmp-table .best {
+            color: var(--green);
+            font-weight: 700;
+        }
+
+        .cmp-table .algo-name {
+            font-family: var(--font-ui);
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        /*  Scrollbar  */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border2);
+            border-radius: 3px;
+        }
+
+        /*  Preset buttons  */
+        .preset-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .preset-btn {
+            padding: 7px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            border: 1px solid var(--border);
+            background: var(--surface3);
+            color: var(--text2);
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.15s;
+        }
+
+        .preset-btn:hover {
+            border-color: var(--border2);
+            color: var(--text);
+        }
+
+        /*  Legend  */
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
+            color: var(--text2);
+        }
+
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            flex-shrink: 0;
+            border: 1.5px solid;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="logo">🤖</div>
+        <div class="header-text">
+            <h1>Smart Delivery Robot — Visualizer</h1>
+            <p>Algorithm Design Project · Ferdowsi University · Dr. Ghanbari</p>
+        </div>
+        <div class="header-right">
+            <span class="badge green" id="status-badge">Ready</span>
+            <span class="badge" id="algo-badge">DP</span>
+        </div>
+    </header>
+
+    <div class="app">
+
+        <!--  Left Panel  -->
+        <div class="panel">
+
+            <!-- Grid Size -->
+            <div class="panel-section">
+                <div class="panel-title">Grid Configuration</div>
+                <div class="control-row">
+                    <span class="control-label">Rows (n)</span>
+                    <input type="range" id="rows-slider" min="2" max="12" value="6">
+                    <span class="control-val" id="rows-val">6</span>
+                </div>
+                <div class="control-row">
+                    <span class="control-label">Cols (m)</span>
+                    <input type="range" id="cols-slider" min="2" max="12" value="6">
+                    <span class="control-val" id="cols-val">6</span>
+                </div>
+                <div class="control-row">
+                    <span class="control-label">Energy (k)</span>
+                    <input type="range" id="energy-slider" min="0" max="30" value="11">
+                    <span class="control-val" id="energy-val">11</span>
+                </div>
+                <div style="margin-top:10px;" class="btn-row">
+                    <button class="btn" onclick="resizeGrid()" style="flex:1">↻ Resize</button>
+                    <button class="btn danger" onclick="clearGrid()" style="flex:1">✕ Clear</button>
+                </div>
+            </div>
+
+            <!-- Tool Palette -->
+            <div class="panel-section">
+                <div class="panel-title">Paint Tool</div>
+                <div class="tool-grid">
+                    <button class="tool-btn" data-tool="start" onclick="setTool('start')">
+                        <div class="dot"></div>Start (S)
+                    </button>
+                    <button class="tool-btn active" data-tool="goal" onclick="setTool('goal')">
+                        <div class="dot"></div>Goal (G)
+                    </button>
+                    <button class="tool-btn" data-tool="obstacle" onclick="setTool('obstacle')">
+                        <div class="dot"></div>Obstacle (X)
+                    </button>
+                    <button class="tool-btn" data-tool="teleport" onclick="setTool('teleport')">
+                        <div class="dot"></div>Teleport (T)
+                    </button>
+                    <button class="tool-btn" data-tool="empty" onclick="setTool('empty')">
+                        <div class="dot"></div>Empty (.)
+                    </button>
+                    <button class="tool-btn" data-tool="erase" onclick="setTool('erase')">
+                        <div class="dot"></div>Erase
+                    </button>
+                </div>
+            </div>
+
+            <!-- Teleport Manager -->
+            <div class="panel-section">
+                <div class="panel-title">Teleport Portals</div>
+                <div class="tp-hint" id="tp-hint">Click a T cell to set source, then click destination</div>
+                <div class="teleport-list" id="teleport-list"></div>
+            </div>
+
+            <!-- Presets -->
+            <div class="panel-section">
+                <div class="panel-title">Presets</div>
+                <div class="preset-grid">
+                    <button class="preset-btn" onclick="loadPreset('sample')">Sample (6×6)</button>
+                    <button class="preset-btn" onclick="loadPreset('teleport')">Teleport Chain</button>
+                    <button class="preset-btn" onclick="loadPreset('maze')">Maze</button>
+                    <button class="preset-btn" onclick="loadPreset('greedyfail')">Greedy Fail</button>
+                </div>
+            </div>
+
+            <!-- Legend -->
+            <div class="panel-section" style="margin-top:auto;">
+                <div class="panel-title">Legend</div>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background:var(--cell-start);border-color:var(--cell-start-b)">
+                        </div>Start
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background:var(--cell-goal);border-color:var(--cell-goal-b)">
+                        </div>Goal
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot"
+                            style="background:var(--cell-obstacle);border-color:var(--cell-obstacle-b)"></div>Obstacle
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot"
+                            style="background:var(--cell-teleport);border-color:var(--cell-teleport-b)"></div>Teleport
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background:rgba(88,166,255,0.2);border-color:var(--accent)">
+                        </div>Path
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background:rgba(63,185,80,0.25);border-color:var(--green)"></div>
+                        Visited G
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!--  Center Canvas  -->
+        <div class="canvas-area">
+            <div class="canvas-toolbar">
+                <!-- Algorithm selection -->
+                <div class="tab-row" style="margin-bottom:0; flex:1; max-width:320px;">
+                    <button class="tab active" data-algo="dp" onclick="selectAlgo('dp')">Dynamic Prog.</button>
+                    <button class="tab" data-algo="bfs" onclick="selectAlgo('bfs')">BFS</button>
+                    <button class="tab" data-algo="greedy" onclick="selectAlgo('greedy')">Greedy</button>
+                </div>
+                <button class="btn primary" onclick="runAlgorithm()" id="run-btn">▶ Run</button>
+                <button class="btn" onclick="resetView()">⊡ Reset View</button>
+                <div class="coord-display" id="coord-display">—</div>
+            </div>
+
+            <div class="canvas-container" id="canvas-container">
+                <div id="grid-wrap">
+                    <canvas id="grid-canvas"></canvas>
+                </div>
+            </div>
+
+            <!-- Playback -->
+            <div class="step-info">
+                <div class="playback-row" style="gap:6px;">
+                    <button class="play-btn" title="Step back" onclick="stepBack()">◀</button>
+                    <button class="play-btn" id="play-pause-btn" title="Play/Pause" onclick="togglePlay()">▶</button>
+                    <button class="play-btn" title="Step forward" onclick="stepForward()">▶▶</button>
+                    <button class="play-btn" title="Reset" onclick="resetPlayback()">⟲</button>
+                </div>
+                <div class="energy-bar-wrap">
+                    <span style="color:var(--text3);font-size:10px;">ENERGY</span>
+                    <div class="energy-bar-bg">
+                        <div class="energy-bar-fill" id="energy-bar" style="width:100%"></div>
+                    </div>
+                    <span id="energy-left" style="color:var(--green)">–</span>
+                </div>
+                <div>
+                    <span class="step-counter" id="step-counter">Step –/–</span>
+                </div>
+                <div style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+                    <span class="speed-label">Speed</span>
+                    <input type="range" id="speed-slider" min="1" max="10" value="5" style="width:70px;">
+                </div>
+            </div>
+        </div>
+
+        <!--  Right Panel  -->
+        <div class="panel panel-right">
+
+            <!-- Results -->
+            <div class="panel-section">
+                <div class="panel-title">Results</div>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Customers</div>
+                        <div class="stat-val green" id="stat-customers">–</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Energy Used</div>
+                        <div class="stat-val orange" id="stat-energy">–</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Path Length</div>
+                        <div class="stat-val accent" id="stat-path">–</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Algorithm</div>
+                        <div class="stat-val" id="stat-algo" style="font-size:13px;">–</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Path display -->
+            <div class="panel-section">
+                <div class="panel-title">Optimal Path</div>
+                <div id="path-display"
+                    style="font-family:var(--font-mono);font-size:11px;color:var(--text2);line-height:1.9;max-height:140px;overflow-y:auto;">
+                    –</div>
+            </div>
+
+            <!-- Comparison -->
+            <div class="panel-section">
+                <div class="panel-title">Algorithm Comparison</div>
+                <table class="cmp-table" id="cmp-table">
+                    <thead>
+                        <tr>
+                            <th>Algorithm</th>
+                            <th>Cust.</th>
+                            <th>Energy</th>
+                            <th>Opt.</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cmp-body">
+                        <tr>
+                            <td class="algo-name">DP</td>
+                            <td>–</td>
+                            <td>–</td>
+                            <td>–</td>
+                        </tr>
+                        <tr>
+                            <td class="algo-name">BFS</td>
+                            <td>–</td>
+                            <td>–</td>
+                            <td>–</td>
+                        </tr>
+                        <tr>
+                            <td class="algo-name">Greedy</td>
+                            <td>–</td>
+                            <td>–</td>
+                            <td>–</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <button class="btn" style="width:100%;margin-top:10px;font-size:12px;" onclick="runAllAndCompare()">
+                    ⚡ Run All & Compare
+                </button>
+            </div>
+
+            <!-- Teleport info -->
+            <div class="panel-section">
+                <div class="panel-title">DP State Info</div>
+                <div id="state-info"
+                    style="font-family:var(--font-mono);font-size:11px;color:var(--text2);line-height:2;">
+                    <p>Hover over a cell to see its DP value.</p>
+                </div>
+            </div>
+
+            <!-- Log -->
+            <div class="panel-title" style="padding:12px 16px 0;">Execution Log</div>
+            <div class="log-box" id="log-box">
+                <p class="log-info">→ Load a preset or draw a grid to get started.</p>
+            </div>
+
+        </div>
+
+    </div>
+
+    <script>
+        // ================= STATE =================
+        let ROWS = 6, COLS = 6, ENERGY = 11;
+        let CELL = 64; // pixel size per cell
+
+        // Grid: 'S','G','X','T','.'
+        let grid = [];
+        let teleports = {}; // key: "r,c" -> {dr,dc}
+        let startR = -1, startC = -1;
+
+        // Tool & interaction state
+        let currentTool = 'goal';
+        let painting = false;
+        let tpMode = null; // null | 'selectDst' , tpSrc={r,c}
+        let tpSrc = null;
+
+        // Algorithm results
+        let dpTable = null;   // dp[r][c][e]
+        let stepsTable = null;
+        let currentAlgo = 'dp';
+        let results = { dp: null, bfs: null, greedy: null };
+
+        // Playback
+        let playPath = [];
+        let playStep = 0;
+        let playing = false;
+        let playTimer = null;
+
+        // Canvas
+        const canvas = document.getElementById('grid-canvas');
+        const ctx = canvas.getContext('2d');
+
+        //  ================= INIT =================
+        function initGrid(r, c) {
+            ROWS = r; COLS = c;
+            grid = Array.from({ length: ROWS }, () => Array(COLS).fill('.'));
+            teleports = {};
+            startR = startC = -1;
+            dpTable = null;
+            stepsTable = null;
+            results = { dp: null, bfs: null, greedy: null };
+            resetPlayback();
+            renderTeleportList();
+            updateCmpTable();
+            clearStats();
+            log('Grid resized to ' + ROWS + '×' + COLS, 'info');
+        }
+
+        function clearGrid() {
+            initGrid(ROWS, COLS);
+            drawGrid();
+            log('Grid cleared.', 'warn');
+        }
+
+        function resizeGrid() {
+            const r = parseInt(document.getElementById('rows-slider').value);
+            const c = parseInt(document.getElementById('cols-slider').value);
+            initGrid(r, c);
+            drawGrid();
+        }
+
+        //  ================= DRAW =================
+        // Compute CELL size to fit nicely
+        function computeCellSize() {
+            const container = document.getElementById('canvas-container');
+            const maxW = container.clientWidth - 48;
+            const maxH = container.clientHeight - 48;
+            const byW = Math.floor(maxW / COLS);
+            const byH = Math.floor(maxH / ROWS);
+            CELL = Math.max(32, Math.min(80, Math.min(byW, byH)));
+        }
+
+        function drawGrid() {
+            computeCellSize();
+            canvas.width = COLS * CELL;
+            canvas.height = ROWS * CELL;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    drawCell(r, c);
+                }
+            }
+
+            // Draw teleport arrows
+            for (const [key, dst] of Object.entries(teleports)) {
+                const [sr, sc] = key.split(',').map(Number);
+                drawTeleportArrow(sr, sc, dst.dr, dst.dc);
+            }
+
+            // Draw path overlay
+            if (playPath.length > 0) drawPathOverlay();
+        }
+
+        function cellColor(type) {
+            const bg = { 'S': '#0d4a1f', 'G': '#4a2a00', 'X': '#111418', '.': '#1e2530', 'T': '#1a1a4a' };
+            const bd = { 'S': '#3fb950', 'G': '#f0883e', 'X': '#4a5058', '.': '#30363d', 'T': '#bc8cff' };
+            return { bg: bg[type] || '#1e2530', bd: bd[type] || '#30363d' };
+        }
+
+        function cellIcon(type) {
+            return { 'S': 'S', 'G': 'G', 'X': '×', '.': '', 'T': 'T' }[type] || '';
+        }
+
+        function drawCell(r, c) {
+            const x = c * CELL, y = r * CELL;
+            const type = grid[r][c];
+            const { bg, bd } = cellColor(type);
+
+            // Background
+            ctx.fillStyle = bg;
+            roundRect(ctx, x + 1, y + 1, CELL - 2, CELL - 2, 6);
+            ctx.fill();
+
+            // Border
+            ctx.strokeStyle = bd;
+            ctx.lineWidth = 1.5;
+            roundRect(ctx, x + 1.75, y + 1.75, CELL - 3.5, CELL - 3.5, 5.5);
+            ctx.stroke();
+
+            // Icon
+            if (type !== '.') {
+                ctx.fillStyle = bd;
+                ctx.font = `bold ${Math.floor(CELL * 0.28)}px 'JetBrains Mono', monospace`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(cellIcon(type), x + CELL / 2, y + CELL / 2);
+            }
+
+            // Subtle coord
+            if (CELL >= 48) {
+                ctx.fillStyle = 'rgba(255,255,255,0.12)';
+                ctx.font = `${Math.floor(CELL * 0.14)}px 'JetBrains Mono', monospace`;
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'top';
+                ctx.fillText(`${r},${c}`, x + 4, y + 3);
+            }
+        }
+
+        function drawTeleportArrow(sr, sc, dr, dc) {
+            const sx = sc * CELL + CELL / 2, sy = sr * CELL + CELL / 2;
+            const dx = dc * CELL + CELL / 2, dy = dr * CELL + CELL / 2;
+
+            ctx.save();
+            ctx.strokeStyle = 'rgba(188,140,255,0.6)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+
+            // Curved arc
+            const mx = (sx + dx) / 2, my = (sy + dy) / 2;
+            const len = Math.hypot(dx - sx, dy - sy);
+            const nx = -(dy - sy) / len, ny = (dx - sx) / len;
+            const bend = Math.min(len * 0.35, CELL * 1.2);
+            const cpx = mx + nx * bend, cpy = my + ny * bend;
+
+            ctx.moveTo(sx, sy);
+            ctx.quadraticCurveTo(cpx, cpy, dx, dy);
+            ctx.stroke();
+
+            // Arrowhead
+            ctx.setLineDash([]);
+            ctx.lineWidth = 1.5;
+            const angle = Math.atan2(dy - cpy, dx - cpx);
+            const al = 8;
+            ctx.beginPath();
+            ctx.moveTo(dx, dy);
+            ctx.lineTo(dx - al * Math.cos(angle - 0.4), dy - al * Math.sin(angle - 0.4));
+            ctx.moveTo(dx, dy);
+            ctx.lineTo(dx - al * Math.cos(angle + 0.4), dy - al * Math.sin(angle + 0.4));
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawPathOverlay() {
+            if (!playPath.length) return;
+            const shown = playStep;
+
+            for (let i = 0; i <= shown && i < playPath.length; i++) {
+                const step = playPath[i];
+                if (step.tp) continue; // teleport handled by arrow
+                const r = step.r, c = step.c;
+                const x = c * CELL, y = r * CELL;
+                const isRobot = (i === shown);
+                const isGoalCollected = grid[r][c] === 'G' && i < playPath.length;
+
+                // Path cell tint
+                ctx.fillStyle = isRobot ? 'rgba(88,166,255,0.35)' : 'rgba(88,166,255,0.13)';
+                roundRect(ctx, x + 1, y + 1, CELL - 2, CELL - 2, 6);
+                ctx.fill();
+
+                // Goal collected flash
+                if (grid[r][c] === 'G') {
+                    ctx.fillStyle = 'rgba(63,185,80,0.25)';
+                    roundRect(ctx, x + 1, y + 1, CELL - 2, CELL - 2, 6);
+                    ctx.fill();
+                }
+
+                // Path line
+                if (i > 0 && i <= shown) {
+                    let prev = playPath[i - 1];
+                    // skip connecting from teleport ghost steps
+                    if (!prev.tp) {
+                        ctx.strokeStyle = 'rgba(88,166,255,0.5)';
+                        ctx.lineWidth = 2.5;
+                        ctx.lineCap = 'round';
+                        ctx.beginPath();
+                        ctx.moveTo(prev.c * CELL + CELL / 2, prev.r * CELL + CELL / 2);
+                        ctx.lineTo(c * CELL + CELL / 2, r * CELL + CELL / 2);
+                        ctx.stroke();
+                    }
+                }
+
+                // Robot
+                if (isRobot) {
+                    const cx_ = x + CELL / 2, cy_ = y + CELL / 2;
+                    const rs = CELL * 0.22;
+                    ctx.fillStyle = '#58a6ff';
+                    ctx.beginPath();
+                    ctx.arc(cx_, cy_, rs, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                    // robot emoji
+                    ctx.font = `${Math.floor(CELL * 0.28)}px serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('🤖', cx_, cy_);
+                }
+            }
+        }
+
+        function roundRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        // ================= MOUSE / PAINT =================
+        function cellFromEvent(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const px = (e.clientX - rect.left) * scaleX;
+            const py = (e.clientY - rect.top) * scaleY;
+            return { r: Math.floor(py / CELL), c: Math.floor(px / CELL) };
+        }
+
+        canvas.addEventListener('mousedown', e => {
+            const { r, c } = cellFromEvent(e);
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
+            painting = true;
+            handleCellClick(r, c);
+        });
+
+        canvas.addEventListener('mousemove', e => {
+            const { r, c } = cellFromEvent(e);
+            document.getElementById('coord-display').textContent =
+                (r >= 0 && r < ROWS && c >= 0 && c < COLS) ? `(${r}, ${c})` : '—';
+            if (r >= 0 && r < ROWS && c >= 0 && c < COLS) showStateInfo(r, c);
+            if (!painting || tpMode === 'selectDst') return;
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
+            paintCell(r, c);
+        });
+
+        canvas.addEventListener('mouseup', () => { painting = false; });
+        canvas.addEventListener('mouseleave', () => {
+            painting = false;
+            document.getElementById('coord-display').textContent = '—';
+        });
+
+        function handleCellClick(r, c) {
+            // If waiting for teleport destination, register it
+            if (tpMode === 'selectDst') {
+                if (grid[r][c] === 'X') { log('Destination cannot be an obstacle.', 'err'); return; }
+                if (!tpSrc) { tpMode = null; return; }
+                const key = `${tpSrc.r},${tpSrc.c}`;
+                if (r < tpSrc.r || (r === tpSrc.r && c < tpSrc.c)) {
+                    log('Teleport destination must be >= source (forward-only).', 'err');
+                    return;
+                }
+                teleports[key] = { dr: r, dc: c };
+                tpMode = null; tpSrc = null;
+                renderTeleportList();
+                drawGrid();
+                document.getElementById('tp-hint').textContent = 'Click on the grid to place a T cell, then click its destination';
+                log('Teleport portal registered.', 'ok');
+                return;
+            }
+            // Normal paint
+            paintCell(r, c);
+        }
+
+        function paintCell(r, c) {
+            const t = currentTool;
+            if (grid[r][c] === 'S') { startR = startC = -1; }
+            if (grid[r][c] === 'T') { delete teleports[`${r},${c}`]; renderTeleportList(); }
+
+            if (t === 'erase' || t === 'empty') {
+                grid[r][c] = '.';
+            } else if (t === 'start') {
+                if (startR >= 0) grid[startR][startC] = '.';
+                grid[r][c] = 'S'; startR = r; startC = c;
+            } else if (t === 'goal') {
+                grid[r][c] = 'G';
+            } else if (t === 'obstacle') {
+                grid[r][c] = 'X';
+            } else if (t === 'teleport') {
+                grid[r][c] = 'T';
+                tpSrc = { r, c };
+                tpMode = 'selectDst';
+                document.getElementById('tp-hint').textContent =
+                    `T placed at (${r},${c}) — now click its destination`;
+                log(`T cell placed at (${r},${c}). Click destination.`, 'info');
+            }
+            dpTable = null; stepsTable = null;
+            drawGrid();
+        }
+
+        function setTool(t) {
+            currentTool = t;
+            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+            document.querySelector(`[data-tool="${t}"]`).classList.add('active');
+
+            if (t !== 'teleport') {
+                tpMode = null; tpSrc = null;
+                document.getElementById('tp-hint').textContent = 'Select Teleport tool, click to place T, then click destination';
+            } else {
+                document.getElementById('tp-hint').textContent = 'Click on the grid to place a T cell, then click its destination';
+            }
+        }
+
+        //  ================= TELEPORT LIST UI =================
+        function renderTeleportList() {
+            const list = document.getElementById('teleport-list');
+            list.innerHTML = '';
+            const entries = Object.entries(teleports);
+            if (entries.length === 0) {
+                list.innerHTML = '<div style="font-size:11px;color:var(--text3);font-family:var(--font-mono);">No portals defined</div>';
+                return;
+            }
+            entries.forEach(([key, dst]) => {
+                const [sr, sc] = key.split(',').map(Number);
+                const div = document.createElement('div');
+                div.className = 'tp-item';
+                div.innerHTML = `<span class="tp-src">(${sr},${sc})</span>
+      <span style="color:var(--text3)">→ T →</span>
+      <span class="tp-dst">(${dst.dr},${dst.dc})</span>
+      <button class="tp-del" onclick="deleteTP('${key}')">×</button>`;
+                list.appendChild(div);
+            });
+        }
+
+        function deleteTP(key) {
+            delete teleports[key];
+            renderTeleportList();
+            drawGrid();
+        }
+
+        //   ================= ALGORITHMS =================
+        function validate() {
+            if (startR < 0) { log('No Start cell (S) defined.', 'err'); return false; }
+            // Check all T cells have teleport defined
+            for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+                if (grid[r][c] === 'T' && !teleports[`${r},${c}`]) {
+                    log(`Teleport cell (${r},${c}) has no destination defined.`, 'err');
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function isPassable(r, c) {
+            return r >= 0 && r < ROWS && c >= 0 && c < COLS && grid[r][c] !== 'X';
+        }
+        function isGoal(r, c) { return grid[r][c] === 'G'; }
+        function score(r, c) { return isGoal(r, c) ? 1 : 0; }
+
+        /* ── DP ── */
+        function runDP() {
+            const K = ENERGY;
+            // dp[r][c][e], steps[r][c][e], nxt[r][c][e]
+            const dp = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => new Int16Array(K + 1).fill(-1)));
+            const steps = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => new Uint16Array(K + 1)));
+            const nxt = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => Array.from({ length: K + 1 }, () => null)));
+
+            for (let r = ROWS - 1; r >= 0; r--) {
+                for (let c = COLS - 1; c >= 0; c--) {
+                    if (!isPassable(r, c)) continue;
+                    const sc_ = score(r, c);
+                    const tpKey = `${r},${c}`;
+                    const tp = (grid[r][c] === 'T') ? teleports[tpKey] : null;
+
+                    for (let e = 0; e <= K; e++) {
+                        if (tp) {
+                            const { dr, dc } = tp;
+                            if (isPassable(dr, dc) && dp[dr][dc][e] >= 0) {
+                                dp[r][c][e] = sc_ + dp[dr][dc][e];
+                                steps[r][c][e] = steps[dr][dc][e];
+                                nxt[r][c][e] = { r: dr, c: dc, e, tp: true };
+                            } else {
+                                // stuck at destination
+                                const dsc = isGoal(dr, dc) ? 1 : 0;
+                                dp[r][c][e] = sc_ + dsc;
+                                steps[r][c][e] = 0;
+                                nxt[r][c][e] = { r: dr, c: dc, e, tp: true };
+                            }
+                            continue;
+                        }
+                        // terminal
+                        if (e === 0) { dp[r][c][0] = sc_; steps[r][c][0] = 0; continue; }
+
+                        let bestCust = sc_, bestSteps = 0, bestNxt = null;
+                        const tryMove = (nr, nc) => {
+                            if (!isPassable(nr, nc)) return;
+                            if (dp[nr][nc][e - 1] < 0) return;
+                            const tot = sc_ + dp[nr][nc][e - 1];
+                            const s = 1 + steps[nr][nc][e - 1];
+                            if (tot > bestCust || (tot === bestCust && s < bestSteps)) {
+                                bestCust = tot; bestSteps = s; bestNxt = { r: nr, c: nc, e: e - 1, tp: false };
+                            }
+                        };
+                        tryMove(r, c + 1); tryMove(r + 1, c);
+                        dp[r][c][e] = bestCust; steps[r][c][e] = bestSteps; nxt[r][c][e] = bestNxt;
+                    }
+                }
+            }
+
+            dpTable = dp; stepsTable = steps;
+
+            if (dp[startR][startC][K] < 0) return { customers: 0, energy: 0, path: [{ r: startR, c: startC, tp: false }] };
+
+            // Reconstruct path
+            const path = [];
+            let cr = startR, cc = startC, ce = K;
+            let safeLimit = ROWS * COLS * 2 + 10;
+            while (safeLimit > 0) {
+                safeLimit--;
+                path.push({ r: cr, c: cc, tp: false });
+                const p = nxt[cr][cc][ce];
+                if (!p) break;
+                if (p.tp) {
+                    path[path.length - 1].tp = true;
+                    path.push({ r: p.r, c: p.c, tp: false });
+                    cr = p.r; cc = p.c; ce = p.e;
+                    const nxtAfter = nxt[cr][cc][ce];
+                    if (!nxtAfter) break;
+                    cr = nxtAfter.r; cc = nxtAfter.c; ce = nxtAfter.e;
+                } else {
+                    cr = p.r; cc = p.c; ce = p.e;
+                }
+            }
+
+            return {
+                customers: dp[startR][startC][K],
+                energy: steps[startR][startC][K],
+                path
+            };
+        }
+
+        /*  BFS  */
+        function runBFS() {
+            const K = ENERGY;
+            const total = ROWS * COLS * (K + 1);
+            const bestCust = new Int16Array(total).fill(-1);
+            const bestE = new Int16Array(total).fill(-1);
+            const cameFrom = new Int32Array(total).fill(-1);
+            const cameTp = new Uint8Array(total);
+
+            const idx = (r, c, e) => (r * COLS + c) * (K + 1) + e;
+
+            const startCust = score(startR, startC);
+            const si = idx(startR, startC, K);
+            bestCust[si] = startCust; bestE[si] = K;
+
+            const queue = [[startR, startC, K, startCust]];
+            let head = 0;
+
+            while (head < queue.length) {
+                const [r, c, e, cust] = queue[head++];
+                const ci = idx(r, c, e);
+                if (bestCust[ci] !== cust || bestE[ci] !== e) continue;
+
+                const tpKey = `${r},${c}`;
+                const tp = (grid[r][c] === 'T') ? teleports[tpKey] : null;
+                if (tp && isPassable(tp.dr, tp.dc)) {
+                    const { dr, dc } = tp;
+                    const nc_ = cust + (isGoal(dr, dc) ? 1 : 0);
+                    const ni = idx(dr, dc, e);
+                    if (nc_ > bestCust[ni] || (nc_ === bestCust[ni] && e > bestE[ni])) {
+                        bestCust[ni] = nc_; bestE[ni] = e; cameFrom[ni] = ci; cameTp[ni] = 1;
+                        queue.push([dr, dc, e, nc_]);
+                    }
+                    continue;
+                }
+                if (e > 0) {
+                    [[0, 1], [1, 0]].forEach(([dr, dc]) => {
+                        const nr = r + dr, nc = c + dc;
+                        if (!isPassable(nr, nc)) return;
+                        const ne = e - 1, ncust = cust + (isGoal(nr, nc) ? 1 : 0);
+                        const ni = idx(nr, nc, ne);
+                        if (ncust > bestCust[ni] || (ncust === bestCust[ni] && ne > bestE[ni])) {
+                            bestCust[ni] = ncust; bestE[ni] = ne; cameFrom[ni] = ci; cameTp[ni] = 0;
+                            queue.push([nr, nc, ne, ncust]);
+                        }
+                    });
+                }
+            }
+
+            let bestTotal = -1, bestUsed = 9999, bestIdx_ = -1;
+            for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+                if (!isPassable(r, c)) continue;
+                for (let e = 0; e <= K; e++) {
+                    const i = idx(r, c, e);
+                    if (bestCust[i] < 0) continue;
+                    const used = K - e;
+                    if (bestCust[i] > bestTotal || (bestCust[i] === bestTotal && used < bestUsed)) {
+                        bestTotal = bestCust[i]; bestUsed = used; bestIdx_ = i;
+                    }
+                }
+            }
+            if (bestIdx_ < 0) return { customers: 0, energy: 0, path: [{ r: startR, c: startC, tp: false }] };
+
+            // trace back
+            const trace = [];
+            let cur = bestIdx_;
+            while (cur !== -1) { trace.push({ idx: cur, tp: cameTp[cur] }); cur = cameFrom[cur]; }
+            trace.reverse();
+
+            const path = trace.map(({ idx: i, tp }, ii) => {
+                const r = Math.floor(i / ((COLS) * (K + 1)));
+                const rem = i % (COLS * (K + 1));
+                const c = Math.floor(rem / (K + 1));
+                // Mark the cell BEFORE the teleport jump as tp
+                const showTp = (ii + 1 < trace.length && trace[ii + 1].tp);
+                return { r, c, tp: !!showTp };
+            });
+
+            return { customers: bestTotal, energy: bestUsed, path };
+        }
+
+        /*  Greedy  */
+        function runGreedy() {
+            // Suffix goal count
+            const suf = Array.from({ length: ROWS + 1 }, () => new Int32Array(COLS + 1));
+            for (let r = ROWS - 1; r >= 0; r--) for (let c = COLS - 1; c >= 0; c--)
+                suf[r][c] = (isGoal(r, c) ? 1 : 0) + suf[r + 1][c] + suf[r][c + 1] - suf[r + 1][c + 1];
+
+            let r = startR, c = startC, e = ENERGY, cust = 0;
+            const path = [{ r, c, tp: false }];
+            let safeLimit = ROWS * COLS * 2 + 10;
+
+            while (safeLimit > 0) {
+                safeLimit--;
+                if (isGoal(r, c)) cust++;
+                const tpKey = `${r},${c}`;
+                const tp = (grid[r][c] === 'T') ? teleports[tpKey] : null;
+                if (tp) {
+                    path[path.length - 1].tp = true;
+                    r = tp.dr; c = tp.dc;
+                    path.push({ r, c, tp: false });
+                    continue;
+                }
+                if (e === 0) break;
+                const canR = (c + 1 < COLS) && isPassable(r, c + 1);
+                const canD = (r + 1 < ROWS) && isPassable(r + 1, c);
+                if (!canR && !canD) break;
+                const sR = canR ? suf[r][c + 1] : -1;
+                const sD = canD ? suf[r + 1][c] : -1;
+                if (canR && (!canD || sR >= sD)) { c++; } else { r++; }
+                e--;
+                path.push({ r, c, tp: false });
+            }
+            if (isGoal(r, c) && !path.some((p, i) => i === path.length - 1 && isGoal(p.r, p.c) && cust > 0)) cust++;
+
+            // Recalculate customers from path
+            let actualCust = 0;
+            path.forEach(p => { if (isGoal(p.r, p.c)) actualCust++; });
+
+            return { customers: actualCust, energy: ENERGY - e, path };
+        }
+
+        //  ================= RUN & UI =================
+        function selectAlgo(a) {
+            currentAlgo = a;
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelector(`[data-algo="${a}"]`).classList.add('active');
+            document.getElementById('algo-badge').textContent = a.toUpperCase();
+            if (results[a]) showResult(results[a], a);
+            else { resetPlayback(); drawGrid(); }
+        }
+
+        function runAlgorithm() {
+            if (!validate()) return;
+            ENERGY = parseInt(document.getElementById('energy-slider').value);
+
+            log(`Running ${currentAlgo.toUpperCase()} (k=${ENERGY})…`, 'info');
+            const t0 = performance.now();
+
+            let res;
+            try {
+                if (currentAlgo === 'dp') res = runDP();
+                else if (currentAlgo === 'bfs') res = runBFS();
+                else res = runGreedy();
+            } catch (err) { log('Error: ' + err.message, 'err'); return; }
+
+            const ms = (performance.now() - t0).toFixed(2);
+            results[currentAlgo] = res;
+            showResult(res, currentAlgo);
+            log(`Done in ${ms}ms — ${res.customers} customer(s), ${res.energy} energy.`, 'ok');
+            updateCmpTable();
+        }
+
+        function showResult(res, algo) {
+            // Stats
+            document.getElementById('stat-customers').textContent = res.customers;
+            document.getElementById('stat-energy').textContent = res.energy;
+            document.getElementById('stat-path').textContent = res.path.length + ' steps';
+            document.getElementById('stat-algo').textContent = algo.toUpperCase();
+
+            // Path text
+            const pathStr = res.path.map((p, i) => {
+                let s = `(${p.r},${p.c})`;
+                if (p.tp) s += ' →T';
+                return s;
+            }).join(' → ');
+            document.getElementById('path-display').textContent = pathStr;
+
+            // Playback
+            playPath = res.path;
+            playStep = 0;
+            updatePlaybackUI();
+            drawGrid();
+            document.getElementById('status-badge').textContent = 'Done';
+            document.getElementById('status-badge').className = 'badge green';
+        }
+
+        function clearStats() {
+            ['stat-customers', 'stat-energy', 'stat-path', 'stat-algo'].forEach(id => {
+                document.getElementById(id).textContent = '–';
+            });
+            document.getElementById('path-display').textContent = '–';
+        }
+
+        function runAllAndCompare() {
+            if (!validate()) return;
+            ENERGY = parseInt(document.getElementById('energy-slider').value);
+            log('Running all algorithms…', 'info');
+            ['dp', 'bfs', 'greedy'].forEach(a => {
+                try {
+                    if (a === 'dp') results[a] = runDP();
+                    else if (a === 'bfs') results[a] = runBFS();
+                    else results[a] = runGreedy();
+                    log(`${a.toUpperCase()}: ${results[a].customers} cust, ${results[a].energy} energy`, 'ok');
+                } catch (e) { log(a + ' error: ' + e.message, 'err'); }
+            });
+            updateCmpTable();
+            showResult(results[currentAlgo] || results.dp, currentAlgo);
+        }
+
+        function updateCmpTable() {
+            const body = document.getElementById('cmp-body');
+            const algos = [{ k: 'dp', n: 'DP' }, { k: 'bfs', n: 'BFS' }, { k: 'greedy', n: 'Greedy' }];
+            let maxC = -1;
+            algos.forEach(({ k }) => { if (results[k] && results[k].customers > maxC) maxC = results[k].customers; });
+
+            body.innerHTML = algos.map(({ k, n }) => {
+                const r = results[k];
+                if (!r) return `<tr><td class="algo-name">${n}</td><td>–</td><td>–</td><td>–</td></tr>`;
+                const best = r.customers === maxC;
+                return `<tr>
+      <td class="algo-name">${n}</td>
+      <td class="${best ? 'best' : ''}">${r.customers}</td>
+      <td>${r.energy}</td>
+      <td>${k !== 'greedy' ? '✓' : '~'}</td>
+    </tr>`;
+            }).join('');
+        }
+
+        //  ================= PLAYBACK =================
+        function updatePlaybackUI() {
+            const total = playPath.length;
+            const step = Math.min(playStep, total - 1);
+            const k = ENERGY;
+
+            document.getElementById('step-counter').textContent =
+                total > 0 ? `Step ${step + 1}/${total}` : 'Step –/–';
+
+            if (total > 0 && step >= 0) {
+                // Count energy used so far (non-teleport steps)
+                let used = 0;
+                for (let i = 1; i <= step; i++) {
+                    if (!playPath[i].tp && !(i > 0 && playPath[i - 1].tp)) used++;
+                }
+                // Simpler: count path steps up to step
+                used = 0;
+                for (let i = 0; i < step; i++) {
+                    if (!playPath[i + 1]?.isTpWarp) used++;
+                }
+                used = step; // approximate: each step = 1 move (including tp entry)
+                // Correct: teleport destination is "free", so subtract those
+                for (let i = 0; i <= step && i < playPath.length; i++) {
+                    // if previous was a tp source, this arrival was free
+                }
+                const rem = Math.max(0, k - used);
+                const pct = k > 0 ? (rem / k) * 100 : 100;
+                document.getElementById('energy-bar').style.width = pct + '%';
+                document.getElementById('energy-left').textContent = rem + '/' + k;
+                document.getElementById('energy-bar').style.background =
+                    pct > 50 ? 'linear-gradient(90deg,var(--green),var(--accent))' :
+                        pct > 20 ? 'linear-gradient(90deg,var(--yellow),var(--orange))' :
+                            'linear-gradient(90deg,var(--red),var(--orange))';
+            }
+        }
+
+        function stepForward() {
+            if (playPath.length === 0) return;
+            if (playStep < playPath.length - 1) {
+                playStep++;
+                updatePlaybackUI();
+                drawGrid();
+                const p = playPath[playStep];
+                if (p.tp) log(`→ Teleport! Warp to (${playPath[playStep].r},${playPath[playStep].c})`, 'tp');
+                else if (grid[p.r][p.c] === 'G') log(`★ Customer served at (${p.r},${p.c})`, 'ok');
+                else log(`→ Move to (${p.r},${p.c})`, 'step');
+            } else { stopPlay(); }
+        }
+
+        function stepBack() {
+            if (playStep > 0) { playStep--; updatePlaybackUI(); drawGrid(); }
+        }
+
+        function togglePlay() {
+            if (playing) stopPlay(); else startPlay();
+        }
+
+        function startPlay() {
+            playing = true;
+            document.getElementById('play-pause-btn').textContent = '⏸';
+            document.getElementById('play-pause-btn').classList.add('active');
+            scheduleNext();
+        }
+
+        function stopPlay() {
+            playing = false;
+            document.getElementById('play-pause-btn').textContent = '▶';
+            document.getElementById('play-pause-btn').classList.remove('active');
+            if (playTimer) { clearTimeout(playTimer); playTimer = null; }
+        }
+
+        function scheduleNext() {
+            if (!playing) return;
+            const speed = parseInt(document.getElementById('speed-slider').value);
+            const delay = Math.round(1200 / speed);
+            playTimer = setTimeout(() => { stepForward(); if (playing && playStep < playPath.length - 1) scheduleNext(); else stopPlay(); }, delay);
+        }
+
+        function resetPlayback() {
+            stopPlay();
+            playStep = 0;
+            updatePlaybackUI();
+            drawGrid();
+        }
+
+        function resetView() {
+            // Reset scroll first so clientWidth/clientHeight are accurate
+            const container = document.getElementById('canvas-container');
+            container.scrollTop = 0;
+            container.scrollLeft = 0;
+            // Force CELL recalculation based on actual visible container size
+            const maxW = container.clientWidth - 48;
+            const maxH = container.clientHeight - 48;
+            const byW = Math.floor(maxW / COLS);
+            const byH = Math.floor(maxH / ROWS);
+            CELL = Math.max(32, Math.min(80, Math.min(byW, byH)));
+            drawGrid();
+            log('View reset to fit grid.', 'info');
+        }
+
+        // ================= STATE INFO HOVER =================
+        function showStateInfo(r, c) {
+            const box = document.getElementById('state-info');
+            let html = `<p>Cell: <b style="color:var(--text)">(${r}, ${c})</b> [${grid[r][c]}]</p>`;
+            if (dpTable && ENERGY > 0) {
+                const e = ENERGY;
+                const v = dpTable[r][c][e];
+                const s = stepsTable ? stepsTable[r][c][e] : '-';
+                html += `<p>dp[${r}][${c}][${e}] = <b style="color:${v >= 0 ? 'var(--green)' : 'var(--red)'}">${v >= 0 ? v : '—'}</b></p>`;
+                if (v >= 0) html += `<p>steps = <b style="color:var(--accent)">${s}</b></p>`;
+                // Show a few energy levels
+                html += `<p style="margin-top:6px;color:var(--text3);">Other energy levels:</p>`;
+                [0, 1, 2, 3, 5].forEach(ee => {
+                    if (ee <= ENERGY && dpTable[r][c][ee] >= 0)
+                        html += `<p>dp[e=${ee}]=${dpTable[r][c][ee]}</p>`;
+                });
+            } else {
+                html += `<p style="color:var(--text3)">Run DP to see table values.</p>`;
+            }
+            if (grid[r][c] === 'T') {
+                const tp = teleports[`${r},${c}`];
+                if (tp) html += `<p>→ Warps to <b style="color:var(--purple)">(${tp.dr},${tp.dc})</b></p>`;
+            }
+            box.innerHTML = html;
+        }
+
+        //  ================= LOG =================
+        function log(msg, type = 'step') {
+            const box = document.getElementById('log-box');
+            const p = document.createElement('p');
+            p.className = `log-${type}`;
+            const time = new Date().toLocaleTimeString('en', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            p.textContent = `[${time}] ${msg}`;
+            box.appendChild(p);
+            box.scrollTop = box.scrollHeight;
+            if (box.children.length > 120) box.removeChild(box.firstChild);
+        }
+
+        // ================= SLIDERS =================
+        document.getElementById('rows-slider').addEventListener('input', function () {
+            document.getElementById('rows-val').textContent = this.value;
+        });
+        document.getElementById('cols-slider').addEventListener('input', function () {
+            document.getElementById('cols-val').textContent = this.value;
+        });
+        document.getElementById('energy-slider').addEventListener('input', function () {
+            document.getElementById('energy-val').textContent = this.value;
+            ENERGY = parseInt(this.value);
+        });
+
+        //  ================= PRESETS =================
+        function loadPreset(name) {
+            const presets = {
+                sample: {
+                    rows: 6, cols: 6, energy: 11,
+                    grid: [
+                        ['S', '.', '.', 'X', '.', 'G'],
+                        ['.', 'X', '.', 'X', '.', '.'],
+                        ['.', '.', 'T', '.', 'X', '.'],
+                        ['X', '.', '.', '.', '.', '.',],
+                        ['.', 'X', '.', 'X', '.', 'G'],
+                        ['.', '.', '.', '.', '.', 'G'],
+                    ],
+                    teleports: { '2,2': { dr: 4, dc: 4 } }
+                },
+                teleport: {
+                    rows: 5, cols: 5, energy: 8,
+                    grid: [
+                        ['S', '.', '.', '.', '.'],
+                        ['.', 'X', 'X', 'X', '.'],
+                        ['.', 'T', '.', '.', '.'],
+                        ['.', 'X', 'X', 'X', '.'],
+                        ['.', '.', '.', '.', 'G'],
+                    ],
+                    teleports: { '2,1': { dr: 4, dc: 1 } }
+                },
+                maze: {
+                    rows: 6, cols: 7, energy: 15,
+                    grid: [
+                        ['S', 'X', '.', 'X', '.', 'X', 'G'],
+                        ['.', 'X', '.', 'X', '.', 'X', '.'],
+                        ['.', '.', '.', 'X', '.', '.', '.'],
+                        ['X', 'X', '.', 'X', '.', 'X', 'X'],
+                        ['.', '.', '.', '.', '.', '.', 'G'],
+                        ['X', 'X', 'X', 'X', 'X', '.', 'G'],
+                    ],
+                    teleports: {}
+                },
+                greedyfail: {
+                    rows: 3, cols: 4, energy: 4,
+                    grid: [
+                        ['S', '.', '.', 'G'],
+                        ['.', 'X', '.', '.'],
+                        ['G', 'G', 'G', '.'],
+                    ],
+                    teleports: {}
+                }
+            };
+
+            const p = presets[name];
+            if (!p) return;
+
+            ROWS = p.rows; COLS = p.cols; ENERGY = p.energy;
+            document.getElementById('rows-slider').value = ROWS;
+            document.getElementById('cols-slider').value = COLS;
+            document.getElementById('energy-slider').value = ENERGY;
+            document.getElementById('rows-val').textContent = ROWS;
+            document.getElementById('cols-val').textContent = COLS;
+            document.getElementById('energy-val').textContent = ENERGY;
+
+            grid = p.grid.map(row => [...row]);
+            teleports = { ...p.teleports };
+            startR = startC = -1;
+            for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++)
+                if (grid[r][c] === 'S') { startR = r; startC = c; }
+
+            dpTable = null; stepsTable = null;
+            results = { dp: null, bfs: null, greedy: null };
+            resetPlayback();
+            renderTeleportList();
+            updateCmpTable();
+            clearStats();
+            drawGrid();
+            log(`Preset "${name}" loaded.`, 'ok');
+        }
+
+        //  ================= RESIZE OBSERVER =================
+        const ro = new ResizeObserver(() => drawGrid());
+        ro.observe(document.getElementById('canvas-container'));
+
+        //  =================BOOT =================
+        loadPreset('sample');
+    </script>
+</body>
+
+</html>
